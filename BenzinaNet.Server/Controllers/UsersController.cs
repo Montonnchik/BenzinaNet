@@ -5,11 +5,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BenzinaNet.Server.Controllers {
     [ApiController]
     [Route("api/[controller]")]
-    public class UsersController : ControllerBase {
+    [Authorize(Roles = "Admin")]
+    public class UsersController : ControllerBase
+    {
         private readonly ApplicationDbContext _context;
         private readonly PasswordHasher<User> _passwordHasher;
 

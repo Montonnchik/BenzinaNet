@@ -1,30 +1,37 @@
-﻿
-using BenzinaNet.Server.Data;
+﻿using BenzinaNet.Server.Data;
 using BenzinaNet.Server.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
-namespace BenzinaNet.Server.Controllers {
+namespace BenzinaNet.Server.Controllers
+{
     [ApiController]
     [Route("api/[controller]")]
-    public class FuelsController : ControllerBase {
+    [Authorize] // Все методы контроллера требуют действующий JWT-токен
+    public class FuelsController : ControllerBase
+    {
         private readonly ApplicationDbContext _context;
 
-        public FuelsController(ApplicationDbContext context) {
+        public FuelsController(ApplicationDbContext context)
+        {
             _context = context;
         }
 
         // Получить все записи о топливе
         [HttpGet]
-        public async Task<ActionResult<List<Fuel>>> GetFuels() {
+        [Authorize(Roles = "Driver,Employee,Admin")] // Просмотр доступен всем трём ролям
+        public async Task<ActionResult<List<Fuel>>> GetFuels()
+        {
             var fuels = await _context.Fuels.ToListAsync();
-
             return Ok(fuels);
         }
 
         // Получить топливо конкретной заправки
         [HttpGet("station/{gasStationId}")]
-        public async Task<ActionResult<List<Fuel>>> GetFuelsByStation(int gasStationId) {
+        [Authorize(Roles = "Driver,Employee,Admin")] // Все роли могут просматривать топливо
+        public async Task<ActionResult<List<Fuel>>> GetFuelsByStation(int gasStationId)
+        {
             var fuels = await _context.Fuels
                 .Where(f => f.GasStationId == gasStationId)
                 .ToListAsync();
@@ -34,11 +41,14 @@ namespace BenzinaNet.Server.Controllers {
 
         // Добавить запись о топливе
         [HttpPost]
-        public async Task<ActionResult<Fuel>> CreateFuel(Fuel fuel) {
+        [Authorize(Roles = "Employee,Admin")] // Добавлять топливо могут сотрудники и администратор
+        public async Task<ActionResult<Fuel>> CreateFuel(Fuel fuel)
+        {
             var stationExists = await _context.GasStations
                 .AnyAsync(s => s.Id == fuel.GasStationId);
 
-            if (!stationExists) {
+            if (!stationExists)
+            {
                 return BadRequest("Заправка с таким ID не найдена.");
             }
 
@@ -56,10 +66,13 @@ namespace BenzinaNet.Server.Controllers {
 
         // Обновить цену и количество топлива
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateFuel(int id, Fuel updatedFuel) {
+        [Authorize(Roles = "Employee,Admin")] // Изменять топливо могут сотрудники и администратор
+        public async Task<IActionResult> UpdateFuel(int id, Fuel updatedFuel)
+        {
             var fuel = await _context.Fuels.FindAsync(id);
 
-            if (fuel == null) {
+            if (fuel == null)
+            {
                 return NotFound();
             }
 
@@ -72,12 +85,15 @@ namespace BenzinaNet.Server.Controllers {
             return NoContent();
         }
 
-        // Удалить запись о топливе
+        // Удалять записи может только администратор
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteFuel(int id) {
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> DeleteFuel(int id)
+        {
             var fuel = await _context.Fuels.FindAsync(id);
 
-            if (fuel == null) {
+            if (fuel == null)
+            {
                 return NotFound();
             }
 
@@ -86,5 +102,5 @@ namespace BenzinaNet.Server.Controllers {
 
             return NoContent();
         }
-    }
-}
+    } 
+} 

@@ -36,8 +36,42 @@ builder.Services
             // Проверяем, не истёк ли срок действия токена
             ValidateLifetime = true,
 
-            // Допускаем небольшую разницу во времени между компьютерами
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        // Временно проверяем, приходит ли токен от Postman
+        options.Events = new JwtBearerEvents
+        {
+            // Выводим метод и путь запроса, а также наличие заголовка
+            OnMessageReceived = context =>
+            {
+                Console.WriteLine(
+                    $"Запрос: {context.Request.Method} {context.Request.Path}");
+
+                Console.WriteLine(
+                    $"Authorization получен: " +
+                    $"{context.Request.Headers.ContainsKey("Authorization")}");
+
+                return Task.CompletedTask;
+            },
+
+            // Выводим причину ошибки проверки токена
+            OnAuthenticationFailed = context =>
+            {
+                Console.WriteLine(
+                    $"Ошибка проверки JWT: {context.Exception.Message}");
+
+                return Task.CompletedTask;
+            },
+
+            // Выводим информацию об отказе в авторизации
+            OnChallenge = context =>
+            {
+                Console.WriteLine(
+                    $"JWT Challenge: {context.Error} — {context.ErrorDescription}");
+
+                return Task.CompletedTask;
+            }
         };
     });
 
