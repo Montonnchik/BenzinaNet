@@ -9,10 +9,14 @@ namespace BenzinaNet.Client {
         private ListBox lstGasStations = new ListBox();
         private Label lblTitle = new Label();
         private Label lblWelcome = new Label();
-        private Label lblMapPlaceholder = new Label();
+        private GasStationMapControl mapControl = null!;
         private Button btnRefresh = new Button();
 
-        public DriverForm() {
+        private readonly string _token;
+
+        public DriverForm(string token) {
+            _token = token;
+
             InitializeComponent();
             InitializeInterface();
         }
@@ -42,31 +46,44 @@ namespace BenzinaNet.Client {
             lstGasStations.Location = new Point(25, 170);
             lstGasStations.Size = new Size(350, 440);
             lstGasStations.Font = new Font("Segoe UI", 10);
+            lstGasStations.HorizontalScrollbar = true;
+            lstGasStations.HorizontalExtent = 700;
             lstGasStations.Anchor = AnchorStyles.Top |
                                     AnchorStyles.Bottom |
                                     AnchorStyles.Left;
+            mapControl = new GasStationMapControl();
+            mapControl.Location = new Point(400, 115);
+            mapControl.Size = new Size(650, 495);
+            mapControl.Anchor = AnchorStyles.Top |
+                                AnchorStyles.Bottom |
+                                AnchorStyles.Left |
+                                AnchorStyles.Right;
 
-            lblMapPlaceholder.Text =
-                "Здесь будет Яндекс Карта\n\n" +
-                "На ней появятся точки всех АЗС.\n" +
-                "При нажатии на точку можно будет\n" +
-                "посмотреть информацию о заправке.";
+            mapControl.StationSelected += id =>
+            {
+                MessageBox.Show(
+                    $"Выбрана АЗС с ID: {id}",
+                    "Выбор заправки",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+            };
 
-            lblMapPlaceholder.Font = new Font("Segoe UI", 14);
-            lblMapPlaceholder.TextAlign = ContentAlignment.MiddleCenter;
-            lblMapPlaceholder.BorderStyle = BorderStyle.FixedSingle;
-            lblMapPlaceholder.Location = new Point(400, 115);
-            lblMapPlaceholder.Size = new Size(650, 495);
-            lblMapPlaceholder.Anchor = AnchorStyles.Top |
-                                       AnchorStyles.Bottom |
-                                       AnchorStyles.Left |
-                                       AnchorStyles.Right;
+            mapControl.ErrorOccurred += message =>
+            {
+                MessageBox.Show(
+                    message,
+                    "Ошибка карты",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            };
 
             Controls.Add(lblTitle);
             Controls.Add(lblWelcome);
             Controls.Add(btnRefresh);
             Controls.Add(lstGasStations);
-            Controls.Add(lblMapPlaceholder);
+            Controls.Add(mapControl);
 
             Load += DriverForm_Load;
         }
@@ -84,29 +101,56 @@ namespace BenzinaNet.Client {
                 btnRefresh.Enabled = false;
                 btnRefresh.Text = "Загрузка...";
 
-                var stations = await _httpClient
-                    .GetFromJsonAsync<List<GasStationResponse>>(
-                        "http://localhost:5166/api/GasStations");
+                // Создаём запрос к API.
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    "https://localhost:7252/api/GasStations"
+                );
+
+                // Передаём JWT-токен для авторизации.
+                request.Headers.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue(
+                        "Bearer",
+                        _token
+                    );
+
+                // Отправляем запрос серверу.
+                using var response = await _httpClient.SendAsync(request);
+
+                response.EnsureSuccessStatusCode();
+
+                // Получаем список АЗС из ответа сервера.
+                var stations = await response.Content
+                    .ReadFromJsonAsync<List<GasStationResponse>>();
 
                 lstGasStations.Items.Clear();
 
                 if (stations == null || stations.Count == 0) {
                     lstGasStations.Items.Add("Заправки не найдены.");
+                    mapControl.SetStations(
+                        Enumerable.Empty<GasStationResponse>()
+                    );
                     return;
                 }
 
                 foreach (var station in stations) {
                     lstGasStations.Items.Add(
-                        $"{station.Name} — {station.Address}");
+                        $"{station.Name} — {station.Address}"
+                    );
                 }
+
+                // Передаём полученные АЗС на карту.
+                mapControl.SetStations(stations);
             }
-            catch (HttpRequestException) {
+            catch (HttpRequestException ex) {
                 MessageBox.Show(
-                    "Не удалось получить список заправок. " +
-                    "Проверьте, запущен ли сервер.",
+                    "Не удалось получить список заправок.\n\n" +
+                    "Причина: " + ex.Message +
+                    "\n\nДополнительно: " + ex.InnerException?.Message,
                     "Ошибка соединения",
                     MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                    MessageBoxIcon.Error
+                );
             }
             finally {
                 btnRefresh.Enabled = true;
