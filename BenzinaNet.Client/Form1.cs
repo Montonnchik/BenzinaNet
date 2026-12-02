@@ -54,10 +54,9 @@ namespace BenzinaNet.Client {
                     if (user.Role == "Driver") {
                         Hide();
 
-                        using (DriverForm driverForm = new DriverForm()) {
+                        using (DriverForm driverForm = new DriverForm(user.Token)) {
                             driverForm.ShowDialog();
                         }
-
                         Show();
                     }
                     else {
